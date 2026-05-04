@@ -4,20 +4,21 @@ import time
 import uuid
 import logging
 from typing import List, Dict, Any, Optional
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, Request, HTTPException, Header
 from pydantic import BaseModel
 import uvicorn
 
-# Configuración de logs
+# Log configuration
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("hermes-vector-bridge")
 
-# Intento de importar AIAgent desde hermes-agent
+# Attempt to import AIAgent from hermes-agent
+# AIAgent is defined in run_agent.py at the root of the hermes-agent repo
 try:
     from run_agent import AIAgent
 except ImportError:
-    logger.error("No se pudo encontrar 'run_agent.py' de hermes-agent.")
-    logger.error("Asegúrate de ejecutar este script desde la raíz del repositorio hermes-agent.")
+    logger.error("Could not find 'run_agent.py' from hermes-agent.")
+    logger.error("Please ensure this script is run from the root of the hermes-agent repository.")
     AIAgent = None
 
 app = FastAPI(title="Hermes-Vector Bridge")
@@ -34,24 +35,26 @@ class ChatCompletionRequest(BaseModel):
     max_tokens: Optional[int] = None
     stream: Optional[bool] = False
 
-# Almacén de agentes por sesión
+# Agent session store to maintain persistent memory per robot
 agents = {}
 
 def get_agent(session_id: str, model: str) -> AIAgent:
-    # Si el agente no existe o el modelo cambió, creamos uno nuevo
-    # Usamos hermes-agent con los parámetros confirmados en su implementación
+    # If the agent doesn't exist or the model changed, create a new one
     if session_id not in agents or agents[session_id].model != model:
-        logger.info(f"Creando nuevo agente para sesión {session_id} con modelo {model}")
+        logger.info(f"Creating new agent for session {session_id} with model {model}")
 
-        # Cargar persona de Vector si existe
+        # Load Vector persona if it exists
         ephemeral_prompt = ""
         persona_path = "vector_soul.md"
         if os.path.exists(persona_path):
-            with open(persona_path, "r", encoding="utf-8") as f:
-                ephemeral_prompt = f.read()
+            try:
+                with open(persona_path, "r", encoding="utf-8") as f:
+                    ephemeral_prompt = f.read()
+            except Exception as e:
+                logger.warning(f"Could not read {persona_path}: {e}")
 
         try:
-            # Estos argumentos están presentes en run_agent.py aunque no en sus ejemplos básicos
+            # Note: Arguments confirmed from hermes-agent's run_agent.py implementation
             agents[session_id] = AIAgent(
                 model=model if (model and model != "hermes") else "openai/gpt-4o-mini",
                 max_iterations=10,
@@ -59,34 +62,35 @@ def get_agent(session_id: str, model: str) -> AIAgent:
                 ephemeral_system_prompt=ephemeral_prompt
             )
         except Exception as e:
-            logger.error(f"Error al inicializar AIAgent: {e}")
-            raise HTTPException(status_code=500, detail=f"Error al inicializar Hermes Agent: {e}")
+            logger.error(f"Error initializing AIAgent: {e}")
+            raise HTTPException(status_code=500, detail=f"Error initializing Hermes Agent: {e}")
 
     return agents[session_id]
 
 @app.post("/v1/chat/completions")
-async def chat_completions(request: ChatCompletionRequest):
+async def chat_completions(request: ChatCompletionRequest, x_vector_esn: Optional[str] = Header(None)):
     if AIAgent is None:
-        raise HTTPException(status_code=500, detail="Hermes Agent no está disponible")
+        raise HTTPException(status_code=500, detail="Hermes Agent not available")
 
     if not request.messages:
-        raise HTTPException(status_code=400, detail="No se enviaron mensajes")
+        raise HTTPException(status_code=400, detail="No messages provided")
 
-    # wire-pod suele enviar el último mensaje como la consulta del usuario
+    # wire-pod usually sends the last message as the user query
     user_query = request.messages[-1].content
 
-    # Identificador de sesión para mantener memoria en Hermes
-    session_id = "vector-robot-session"
+    # Use Vector's serial number (ESN) as session ID if provided in headers
+    # otherwise use a default session.
+    session_id = x_vector_esn or "default-vector-session"
 
     agent = get_agent(session_id, request.model)
 
     try:
-        logger.info(f"Procesando consulta: {user_query[:50]}...")
-        # run_conversation devuelve un diccionario con los resultados del proceso
+        logger.info(f"Processing query for session {session_id}: {user_query[:50]}...")
+        # run_conversation returns a result dictionary with final_response and usage stats
         result = agent.run_conversation(user_query)
         final_response = result.get("final_response", "")
 
-        # Formatear respuesta estilo OpenAI compatible con wire-pod
+        # Format as OpenAI-style response compatible with wire-pod's custom provider
         response = {
             "id": f"chatcmpl-{uuid.uuid4()}",
             "object": "chat.completion",
@@ -110,7 +114,7 @@ async def chat_completions(request: ChatCompletionRequest):
         }
         return response
     except Exception as e:
-        logger.error(f"Error durante la conversación: {e}")
+        logger.error(f"Error during conversation: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/v1/models")
@@ -124,6 +128,7 @@ async def list_models():
     }
 
 if __name__ == "__main__":
+    # Get port from environment or default to 8000
     port = int(os.environ.get("BRIDGE_PORT", 8000))
-    logger.info(f"Iniciando puente Hermes-Vector en el puerto {port}")
+    logger.info(f"Starting Hermes-Vector bridge on port {port}")
     uvicorn.run(app, host="0.0.0.0", port=port)

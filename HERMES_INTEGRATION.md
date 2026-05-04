@@ -1,22 +1,22 @@
-# Guía de Integración: Vector + Hermes Agent
+# Integration Guide: Vector + Hermes Agent
 
-Esta guía explica cómo convertir tu robot Anki Vector en un compañero de IA más inteligente integrando `wire-pod` con [Hermes Agent de Nous Research](https://github.com/nousresearch/hermes-agent).
+This guide explains how to convert your Anki Vector robot into a smarter AI companion by integrating `wire-pod` with [Nous Research's Hermes Agent](https://github.com/nousresearch/hermes-agent).
 
-## Descripción General
+## Overview
 
-`wire-pod` sirve como la interfaz de hardware de Vector (Voz, Animaciones, Cámara), mientras que `Hermes Agent` proporciona razonamiento avanzado, memoria y una personalidad personalizada.
+`wire-pod` serves as Vector's hardware interface (Voice, Animations, Camera), while `Hermes Agent` provides advanced reasoning, memory, and a custom personality.
 
-La integración funciona ejecutando un "Bridge Adapter" (Adaptador de Puente) que hace que Hermes Agent parezca una API compatible con OpenAI para `wire-pod`.
+The integration works by running a "Bridge Adapter" that makes Hermes Agent look like an OpenAI-compatible API to `wire-pod`.
 
-## Requisitos Previos
+## Prerequisites
 
-1.  **wire-pod** instalado y funcionando en un servidor (Raspberry Pi, PC Linux o Docker).
-2.  **Robot Vector** configurado para comunicarse con tu instancia de `wire-pod`.
-3.  **Python 3.10+** instalado en el servidor que ejecutará Hermes Agent.
+1.  **wire-pod** installed and running on a server (Raspberry Pi, Linux PC, or Docker).
+2.  **Vector Robot** configured to talk to your `wire-pod` instance.
+3.  **Python 3.10+** installed on the server that will run Hermes Agent.
 
-## Paso 1: Instalar Hermes Agent
+## Step 1: Install Hermes Agent
 
-Clona el repositorio de Hermes Agent e instala sus dependencias:
+Clone the Hermes Agent repository and install its dependencies:
 
 ```bash
 git clone https://github.com/nousresearch/hermes-agent.git
@@ -24,43 +24,43 @@ cd hermes-agent
 ./setup-hermes.sh
 ```
 
-Asegúrate de tener tus claves de API de LLM (por ejemplo, OpenAI, OpenRouter o Anthropic) configuradas en tu entorno o mediante `hermes setup`.
+Ensure you have your LLM API keys (e.g., OpenAI, OpenRouter, or Anthropic) configured in your environment or via `hermes setup`.
 
-## Paso 2: Configurar el puente Hermes-Vector
+## Step 2: Setup the Hermes-Vector Bridge
 
-Copia los archivos `hermes_vector_bridge.py` y `vector_soul.md` de este proyecto al directorio raíz de `hermes-agent`.
+Copy the `hermes_vector_bridge.py` and `vector_soul.md` files from this project into the `hermes-agent` root directory.
 
-Instala las dependencias del puente:
+Install the bridge dependencies:
 ```bash
-pip install fastapi uvicorn pydantic
+pip install fastapi uvicorn pydantic httpx
 ```
 
-Ejecuta el puente:
+Run the bridge:
 ```bash
 python hermes_vector_bridge.py
 ```
-El puente comenzará a escuchar en `http://0.0.0.0:8000`.
+The bridge will start listening on `http://0.0.0.0:8000`.
 
-## Paso 3: Configurar wire-pod
+## Step 3: Configure wire-pod
 
-1.  Abre la interfaz web de `wire-pod` (usualmente `http://<tu-ip>:8080`).
-2.  Navega a **Knowledge Graph**.
-3.  Activa el Knowledge Graph si está desactivado.
-4.  Configura los siguientes ajustes:
+1.  Open the `wire-pod` web interface (usually `http://<your-ip>:8080`).
+2.  Navigate to **Knowledge Graph**.
+3.  Enable Knowledge Graph if it's disabled.
+4.  Configure the following settings:
     *   **Provider**: `Custom`
     *   **Endpoint**: `http://<server-ip>:8000/v1`
     *   **Model**: `hermes`
     *   **API Key**: `any-value`
-    *   **Enable Commands**: `Activado` (Requerido para animaciones)
-5.  Haz clic en **Save**.
+    *   **Enable Commands**: `Checked` (Required for animations)
+5.  Click **Save**.
 
-## Paso 4: Habla con Vector
+## Step 4: Talk to Vector
 
-Despierta a tu robot y hazle una pregunta:
-> "Hey Vector, tengo una pregunta... ¿Quién eres?"
+Wake your robot and ask a question:
+> "Hey Vector, I have a question... Who are you?"
 
-Vector ahora debería responder con la personalidad definida en `vector_soul.md` y usar animaciones como `thinking` o `happy`.
+Vector should now respond with the personality defined in `vector_soul.md` and use animations like `thinking` or `happy`.
 
-## Personalización
+## Customization
 
-Puedes editar `vector_soul.md` para cambiar la personalidad de Vector, añadir más reglas o definir nuevos ejemplos. Hermes Agent recogerá estos cambios automáticamente cuando maneje una nueva solicitud.
+You can edit `vector_soul.md` to change Vector's personality, add more rules, or define new examples. Hermes Agent will automatically pick up these changes when it handles a new request.
